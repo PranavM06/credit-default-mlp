@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Credit Card Default Predictor · Pranav Meka</title>
+<meta name="description" content="Predicting which credit card customers will miss next month's payment with an MLP neural network, and picking a decision threshold based on what each mistake costs a lender.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --navy:#0c1b2b; --navy-2:#16293d; --green:#1fc28a; --green-ink:#0a7a55; --paper:#f5f6f3; --card:#ffffff;
+    --ink:#191919; --ink-2:#55584f; --line:#e1e3dc;
+    --paid:#257de0; --default:#f47230; --mlp:#6a4ce2; --lr:#00b894;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.65 Inter,system-ui,sans-serif}
+  img{max-width:100%;height:auto;display:block}
+  a{color:var(--green-ink)}
+  h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.1}
+
+  /* ---------- hero ---------- */
+  .hero{background:var(--navy);color:#e9ece6;padding:56px 16px 48px;position:relative;overflow:hidden}
+  .hero::before,.hero::after{content:"";position:absolute;border-radius:22px;transform:rotate(-14deg)}
+  .hero::after{right:-70px;top:-40px;width:380px;height:240px;background:var(--green);opacity:.10}
+  .hero::before{right:-10px;top:40px;width:380px;height:240px;border:2px solid var(--green);opacity:.16}
+  .wrap{max-width:860px;margin:0 auto;position:relative;z-index:1}
+  .eyebrow{color:var(--green);font-weight:600;letter-spacing:.12em;text-transform:uppercase;font-size:13px;margin:0 0 10px}
+  .hero h1{font-size:clamp(36px,5.6vw,56px);margin:0 0 14px;letter-spacing:-.01em}
+  .hero h1 span{color:var(--green)}
+  .hero p.lede{font-size:18px;max-width:640px;color:#c3c8c0;margin:0 0 28px}
+  .byline{font-size:14px;color:#959b92}
+  .byline a{color:#e9ece6}
+  .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:28px}
+  .tile{background:var(--navy-2);border-left:3px solid var(--green);padding:14px 16px}
+  .tile b{display:block;font-family:"IBM Plex Mono",monospace;font-weight:500;font-size:30px;color:#fff;line-height:1.1;margin-bottom:4px}
+  .tile span{font-size:13px;color:#a2a89f}
+
+  /* ---------- body ---------- */
+  main{padding:8px 16px 40px}
+  section{margin:44px 0}
+  .step{display:flex;align-items:baseline;gap:12px;border-bottom:2px solid var(--ink);padding-bottom:6px;margin-bottom:16px}
+  .step .n{font-family:"Space Grotesk",sans-serif;font-weight:700;font-size:18px;color:var(--navy);background:var(--green);
+    min-width:34px;height:34px;padding:0 6px;display:grid;place-items:center;border-radius:6px;transform:translateY(-3px)}
+  .step h2{margin:0;font-size:28px}
+  h3{font-size:20px;margin:28px 0 8px;color:var(--ink-2)}
+  figure{margin:16px 0;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:14px}
+  figcaption{font-size:13.5px;color:var(--ink-2);margin-top:8px;font-style:italic}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+  .grid2 figure{margin:0}
+  .grid2 > p:first-child, .grid2 > div > p:first-child{margin-top:0}
+  table{border-collapse:collapse;width:100%;font-size:15px;background:var(--card)}
+  th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line)}
+  th{font-size:12.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-2);background:#eceee8}
+  td.num{font-variant-numeric:tabular-nums;text-align:right}
+  th.num{text-align:right}
+  tr.win td{font-weight:600;background:#e9f8f1}
+  td code, p code{font-size:13.5px;background:#eceee8;padding:1px 5px;border-radius:3px}
+  .pipeline{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0}
+  .pipeline div{background:var(--card);border:1px solid var(--line);border-top:3px solid var(--navy);padding:12px;font-size:14px}
+  .pipeline b{display:block;font-family:"Space Grotesk",sans-serif;font-size:17px}
+  .key{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+  .callout{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--green);padding:14px 18px;margin:16px 0}
+  .callout b{font-weight:600}
+
+  footer{background:var(--navy);color:#959b92;font-size:14px;padding:28px 16px}
+  footer a{color:#e9ece6}
+  @media (max-width:700px){
+    .tiles,.grid2{grid-template-columns:1fr}
+    .pipeline{grid-template-columns:1fr 1fr}
+  }
+  @media print{ .hero::before,.hero::after{display:none} section{break-inside:avoid-page} }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <p class="eyebrow">Machine Learning Portfolio · Project 2</p>
+    <h1>Who's going to <span>miss a payment?</span></h1>
+    <p class="lede">Predicting which credit card customers will default next month with an MLP neural network,
+      and then picking a decision threshold based on what each kind of mistake actually costs a lender.</p>
+    <p class="byline">Pranav Meka · CS + Data Science, CU Boulder ·
+      <a href="https://github.com/PranavM06/credit-default-mlp">Code &amp; notebook on GitHub →</a></p>
+    <div class="tiles">
+      <div class="tile"><b>30,000</b><span>credit card customers, 6 months of history each</span></div>
+      <div class="tile"><b>0.777</b><span>test ROC-AUC for the MLP (baseline: 0.759)</span></div>
+      <div class="tile"><b>79%</b><span>of defaulters caught with a cost-based threshold (36% at 0.5)</span></div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+
+<!-- 1 ------------------------------------------------------------------ -->
+<section id="dataset">
+  <div class="step"><span class="n">1</span><h2>The dataset</h2></div>
+  <p>This is the "Default of Credit Card Clients" dataset from UCI, which I got from Kaggle. It has 30,000 credit card customers
+    from a bank in Taiwan in 2005. For each person there's their credit limit, some basic demographics (sex, education, marital status, age),
+    and six months of history: whether they paid on time each month, how big their bill was, and how much they actually paid.
+    The target is whether they defaulted on their payment the next month.</p>
+  <p>I picked this because I've been getting more into fintech, and credit risk is one of the most common places machine learning is
+    actually used in finance. Banks use models like this to decide credit limits and figure out who to reach out to before they fall behind.
+    It's also a good dataset for showing feature engineering, because it has messy category codes, very skewed money columns
+    and a lot of columns that basically say the same thing.</p>
+</section>
+
+<!-- 2 ------------------------------------------------------------------ -->
+<section id="features">
+  <div class="step"><span class="n">2</span><h2>Feature engineering</h2></div>
+
+  <h3>a · Class balance</h3>
+  <div class="grid2">
+    <figure><img src="assets/01_class_balance.png" alt="Bar chart: 23,364 customers paid (78%) and 6,636 defaulted (22%)">
+      <figcaption>About 1 in 5 customers defaults.</figcaption></figure>
+    <p>22% of the customers defaulted, so the data is imbalanced but not extremely. The main problem is that accuracy becomes
+      a misleading number here. A model that just says "nobody defaults" would already be 78% accurate while being completely useless.
+      So instead of accuracy I mostly look at ROC-AUC and PR-AUC, which measure how well the model ranks risky customers above safe ones,
+      plus recall (how many of the actual defaulters it catches). I also split the data with stratification so every split has the
+      same 22% default rate, and I tested three different ways of handling the imbalance in step 4.</p>
+  </div>
+
+  <h3>b · Cleaning up category codes</h3>
+  <p>The dataset description says <code>EDUCATION</code> goes from 1 to 4 and <code>MARRIAGE</code> from 1 to 3, but the actual data
+    has codes that aren't explained anywhere (0, 5 and 6 for education, 0 for marriage). That's 345 rows for education and 54 for marriage.
+    Since there's no way to know what they mean, I merged them into the existing "other" category instead of guessing or dropping the rows.</p>
+
+  <h3>c · New features</h3>
+  <p>The raw data describes every month separately, but when a lender looks at someone's account they usually think in ratios and patterns.
+    So I added seven features:</p>
+  <table>
+    <tr><th>Feature</th><th>What it means</th></tr>
+    <tr><td><code>UTILIZATION</code></td><td>Latest bill ÷ credit limit. How much of their credit they're using</td></tr>
+    <tr><td><code>PAY_RATIO</code></td><td>Total paid ÷ total billed over 6 months. Are they paying off what they owe?</td></tr>
+    <tr><td><code>MONTHS_LATE</code></td><td>How many of the 6 months they paid late</td></tr>
+    <tr><td><code>MAX_DELAY</code></td><td>The worst delay they had in those 6 months</td></tr>
+    <tr><td><code>BILL_AVG</code></td><td>Average monthly bill</td></tr>
+    <tr><td><code>BILL_TREND</code></td><td>Change in bill from April to September, relative to their limit. Is their debt growing?</td></tr>
+    <tr><td><code>PAY_AMT_AVG</code></td><td>Average monthly payment</td></tr>
+  </table>
+  <p>Customers who defaulted were late in 2.0 of the 6 months on average, compared to 0.5 for customers who paid, so <code>MONTHS_LATE</code>
+    already looked useful before I trained anything.</p>
+
+  <h3>d · Outliers</h3>
+  <figure><img src="assets/02_outliers_before_after.png" alt="Box plots of credit limit, payment and bill amounts before and after a signed log transform">
+    <figcaption>Left: raw amounts, squashed against zero by a few huge values. Right: after the signed log transform, the bulk of the data is actually visible.</figcaption></figure>
+  <p>The money columns are very right-skewed. Most bills are a few thousand dollars, but some are close to a million, and some bills are
+    even negative because the customer overpaid. Neural networks don't train well on values like that, because the extreme values dominate.
+    I didn't want to just delete these rows, since a really big bill is real information about a customer. Instead I used a
+    <em>signed log</em> transform, which squashes the long tail but keeps negative bills negative. For the ratio features, which can still blow up
+    (like paying off a tiny bill 50 times over), I clipped them at the 1st and 99th percentiles. I calculated those percentiles from the training set only.</p>
+
+  <h3>e · Correlated columns &amp; feature selection</h3>
+  <div class="grid2">
+    <figure><img src="assets/03_correlation_heatmap.png" alt="Correlation heatmap: the six monthly bill columns correlate strongly with each other">
+      <figcaption>The dark red block in the top left is the six bill columns. Neighbouring months correlate at 0.94 on average.</figcaption></figure>
+    <p>The six monthly bill amounts are almost the same information repeated. If someone has a big bill in April, they almost always still have one in September.
+      The average correlation between the bill columns is 0.89. So I kept only the most recent one (<code>BILL_AMT1</code>) and dropped the other five,
+      since <code>BILL_AVG</code> and <code>BILL_TREND</code> already summarize them. The monthly payment status columns (<code>PAY_1</code> to <code>PAY_6</code>)
+      are also correlated, but less so, and they turned out to be the most useful columns in the whole dataset, so I kept them.</p>
+  </div>
+  <div class="grid2" style="margin-top:16px">
+    <p>To check which features actually say something about defaulting, I used mutual information. It's like correlation, but it can also pick up
+      non-linear relationships. The engineered features are shown in <span class="key" style="background:var(--lr)"></span>green.
+      Two of my engineered features, <code>MONTHS_LATE</code> and <code>MAX_DELAY</code>, ended up in the top 3, along with last month's payment status.
+      That makes sense, since how someone paid recently is the best clue for how they'll pay next.</p>
+    <figure><img src="assets/04_mutual_information.png" alt="Mutual information bar chart; MONTHS_LATE, PAY_1 and MAX_DELAY rank highest">
+      <figcaption>Calculated on the training set only.</figcaption></figure>
+  </div>
+
+  <h3>f · Encoding &amp; scaling</h3>
+  <p>Sex, education and marital status are categories with no order, so I one-hot encoded them. The <code>PAY_1</code> to <code>PAY_6</code>
+    columns I left as numbers, because there is an order: 2 months late is worse than 1 month late. Then I standardized every numeric column
+    (mean 0, standard deviation 1), which matters a lot for neural networks. The encoder and scaler are fit on the training set only and then applied
+    to the validation and test sets, so no information from the test data leaks into training. After all of this the model gets 31 inputs.</p>
+</section>
+
+<!-- 3 ------------------------------------------------------------------ -->
+<section id="model">
+  <div class="step"><span class="n">3</span><h2>Split, model, train</h2></div>
+  <div class="pipeline">
+    <div><b>Split</b>70 / 15 / 15 train, validation and test, <strong>stratified</strong> so each has 22% defaults</div>
+    <div><b>Baseline</b>Logistic regression with balanced class weights</div>
+    <div><b>MLP</b>Dense layers with ReLU, batch norm and dropout, sigmoid output</div>
+    <div><b>Train</b>Adam + binary cross-entropy, early stopping on validation PR-AUC</div>
+  </div>
+  <p>I used three splits instead of two because I needed somewhere to make decisions (which imbalance method, which hyperparameters, which threshold)
+    without touching the test set. The test set only gets used once at the very end. Logistic regression is the standard model in credit scoring,
+    so it's the baseline the MLP has to beat. For the MLP, each hidden layer has batch normalization to keep training stable and dropout to stop it
+    from memorizing the training data. Training stops automatically once validation PR-AUC hasn't improved for 10 epochs, and the best weights are kept.</p>
+</section>
+
+<!-- 4 ------------------------------------------------------------------ -->
+<section id="imbalance">
+  <div class="step"><span class="n">4</span><h2>Handling the imbalance</h2></div>
+  <p>I trained the same MLP three ways: on the data as it is, with class weights (each defaulter counts about 3.5× more in the loss),
+    and with SMOTE, which makes fake defaulters by blending real ones together. SMOTE was only applied to the training set.</p>
+  <table>
+    <tr><th>Approach (validation set)</th><th class="num">ROC-AUC</th><th class="num">PR-AUC</th><th class="num">Recall @ 0.5</th><th class="num">Precision @ 0.5</th></tr>
+    <tr class="win"><td>No adjustment</td><td class="num">0.780</td><td class="num">0.555</td><td class="num">34.7%</td><td class="num">66.7%</td></tr>
+    <tr><td>Class weights</td><td class="num">0.778</td><td class="num">0.541</td><td class="num">63.7%</td><td class="num">45.5%</td></tr>
+    <tr><td>SMOTE</td><td class="num">0.775</td><td class="num">0.540</td><td class="num">64.8%</td><td class="num">43.4%</td></tr>
+  </table>
+  <p>This surprised me. I expected class weights or SMOTE to win, but the plain model had the best ROC-AUC and PR-AUC. What class weights and SMOTE
+    really do is make the model say "default" more often, which almost doubles recall at the 0.5 cutoff. But they don't make it any better at
+    <em>ranking</em> customers from safest to riskiest. Since I pick the cutoff myself later on (step 7), I can get the higher recall that way instead,
+    so I went with the plain model.</p>
+</section>
+
+<!-- 5 ------------------------------------------------------------------ -->
+<section id="tuning">
+  <div class="step"><span class="n">5</span><h2>Tuning</h2></div>
+  <div class="grid2">
+    <div>
+      <p style="margin-top:0">I ran a grid search over 12 combinations: network size (2 or 3 hidden layers, from 32 up to 128 neurons), dropout (20% or 40%),
+        and learning rate. The top three:</p>
+      <table>
+        <tr><th>Hidden layers</th><th class="num">Dropout</th><th class="num">Val PR-AUC</th></tr>
+        <tr class="win"><td>32 → 16</td><td class="num">40%</td><td class="num">0.555</td></tr>
+        <tr><td>64 → 32 → 16</td><td class="num">20%</td><td class="num">0.551</td></tr>
+        <tr><td>128 → 64 → 32</td><td class="num">40%</td><td class="num">0.549</td></tr>
+      </table>
+    </div>
+    <p>The smallest network won. The differences are tiny, but it tells me the dataset doesn't have much complicated structure that extra layers could find.</p>
+  </div>
+  <figure><img src="assets/05_training_curves.png" alt="Training and validation loss and PR-AUC by epoch; the curves stay close together">
+    <figcaption>Training curves for the final model. Train (dashed) and validation (solid) stay close, so the model isn't overfitting.</figcaption></figure>
+</section>
+
+<!-- 6 ------------------------------------------------------------------ -->
+<section id="results">
+  <div class="step"><span class="n">6</span><h2>Results</h2></div>
+  <table>
+    <tr><th>Model (test set)</th><th class="num">ROC-AUC</th><th class="num">PR-AUC</th></tr>
+    <tr><td>Logistic regression (baseline)</td><td class="num">0.759</td><td class="num">0.491</td></tr>
+    <tr class="win"><td>MLP (tuned)</td><td class="num">0.777</td><td class="num">0.552</td></tr>
+    <tr><td>XGBoost (for comparison)</td><td class="num">0.781</td><td class="num">0.551</td></tr>
+  </table>
+  <figure><img src="assets/06_roc_pr_curves.png" alt="ROC and precision-recall curves for logistic regression and the MLP on the test set">
+    <figcaption>The MLP's biggest advantage is on the left side of the precision-recall curve, where it's more precise about the customers it's most confident in.</figcaption></figure>
+  <p>The MLP beats logistic regression on both metrics, and the gap is bigger on PR-AUC (0.552 vs 0.491). That's the metric that focuses on the defaulters,
+    so it's the one I care about most. I also trained XGBoost, because gradient-boosted trees are usually the best models on tabular data like this.
+    It ended up basically tied with the MLP. So the neural network is competitive, but it's not magic. On this kind of data it matches
+    the best traditional model instead of beating it.</p>
+</section>
+
+<!-- 7 ------------------------------------------------------------------ -->
+<section id="threshold">
+  <div class="step"><span class="n">7</span><h2>Picking a threshold</h2></div>
+  <p>The model outputs a probability, and normally you'd say "default" if it's over 0.5. But for a bank, the two kinds of mistakes don't cost the same.
+    If the model misses someone who defaults, the bank loses the money they owed. If it flags someone who would have paid, it costs maybe a phone call
+    or a lower credit limit. I assumed a missed default costs 5 times as much as a false alarm, then tried every threshold on the validation set and picked the cheapest one.</p>
+  <figure><img src="assets/07_threshold_cost.png" alt="Total cost by threshold; lowest at 0.15, much higher at 0.5">
+      <figcaption>Validation set. The cheapest cutoff is 0.15, far below the usual 0.5.</figcaption></figure>
+  <div class="callout">
+      On the test set, switching from 0.5 to 0.15:<br>
+      • defaulters caught went from <b>364</b> to <b>784</b> (out of 996)<br>
+      • recall went from <b>36%</b> to <b>79%</b><br>
+      • total cost went down <b>24%</b> (3,351 → 2,534)<br>
+      • the cost: false alarms went from <b>191</b> to <b>1,474</b>
+  </div>
+  <figure><img src="assets/08_confusion_matrices.png" alt="Two confusion matrices on the test set, at threshold 0.5 and at 0.15">
+    <figcaption>Test set confusion matrices. Bottom row: actual defaulters. Moving the threshold shifts most of them from "missed" to "caught".</figcaption></figure>
+  <p>This was my favorite part of the project, because it's where the model turns into an actual decision. The model itself is the same in both matrices,
+    and only the cutoff changed. That still cut the total cost by almost a quarter. The 5:1 ratio is my own assumption, though. A real bank would plug
+    in its actual numbers, and the best threshold would move with them.</p>
+</section>
+
+<!-- 8 ------------------------------------------------------------------ -->
+<section id="importance">
+  <div class="step"><span class="n">8</span><h2>What the model relies on</h2></div>
+  <div class="grid2">
+    <figure><img src="assets/09_feature_importance.png" alt="Permutation importance: PAY_1 highest, then MONTHS_LATE, UTILIZATION and PAY_AMT_AVG">
+      <figcaption>How much test ROC-AUC drops when each feature is shuffled. Engineered features in green.</figcaption></figure>
+    <p>Neural networks are hard to interpret, so I used permutation importance. You shuffle one feature at a time and see how much worse the model gets.
+      Last month's payment status (<code>PAY_1</code>) matters the most by far. After that, three of the next four are features I engineered:
+      <code>MONTHS_LATE</code>, <code>UTILIZATION</code> and <code>PAY_AMT_AVG</code>. That was good to see, because it means the feature engineering
+      actually helped the model and wasn't just for show. Demographics like sex, education and age barely matter, which is also reassuring (see below).</p>
+  </div>
+</section>
+
+<!-- 9 ------------------------------------------------------------------ -->
+<section id="summary">
+  <div class="step"><span class="n">9</span><h2>What I learned</h2></div>
+  <p>The biggest thing I learned is that the model score isn't the whole story. The MLP only beat logistic regression by about 0.02 in ROC-AUC,
+    but choosing the threshold based on real costs made a much bigger difference: it caught more than twice as many defaulters. In a real fintech setting,
+    I think that kind of decision matters as much as which model you pick.</p>
+  <p>I also learned that more complicated isn't always better. The smallest network won the tuning, the plain model beat SMOTE and class weights,
+    and XGBoost tied the MLP. On tabular data like this, a neural network is a good option, but not automatically the best one.</p>
+  <p>Some limitations: the data is from one bank in Taiwan in 2005, so I wouldn't expect these exact patterns to hold for a US lender today, and six months
+    of history is pretty short. The model also uses sex, age and marital status as inputs. Many countries restrict using those in lending decisions,
+    and even though they ended up barely mattering, I'd want to check that the model makes mistakes at similar rates across groups before anyone
+    used something like this. If I kept going, I'd do that fairness check and retrain without the demographic columns to see how much (if anything) is lost.</p>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    Built by Pranav Meka · Python, pandas, scikit-learn, TensorFlow/Keras, imbalanced-learn, XGBoost ·
+    <a href="https://github.com/PranavM06/credit-default-mlp/blob/main/credit_default_mlp.ipynb">Full notebook</a> ·
+    Data: <a href="https://www.kaggle.com/datasets/uciml/default-of-credit-card-clients-dataset">Default of Credit Card Clients (UCI, via Kaggle)</a>.
+    Originally published by Yeh &amp; Lien (2009).
+  </div>
+</footer>
+</body>
+</html>
