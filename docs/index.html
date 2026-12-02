@@ -80,8 +80,7 @@
   <div class="wrap">
     <p class="eyebrow">Machine Learning Portfolio · Project 2</p>
     <h1>Who's going to <span>miss a payment?</span></h1>
-    <p class="lede">Predicting which credit card customers will default next month with an MLP neural network,
-      and then picking a decision threshold based on what each kind of mistake actually costs a lender.</p>
+    <p class="lede">Predicting which credit card customers will default next month with an MLP neural network, then picking a decision threshold based on what each mistake costs a lender.</p>
     <p class="byline">Pranav Meka · CS + Data Science, CU Boulder ·
       <a href="https://github.com/PranavM06/credit-default-mlp">Code &amp; notebook on GitHub →</a></p>
     <div class="tiles">
@@ -97,14 +96,8 @@
 <!-- 1 ------------------------------------------------------------------ -->
 <section id="dataset">
   <div class="step"><span class="n">1</span><h2>The dataset</h2></div>
-  <p>This is the "Default of Credit Card Clients" dataset from UCI, which I got from Kaggle. It has 30,000 credit card customers
-    from a bank in Taiwan in 2005. For each person there's their credit limit, some basic demographics (sex, education, marital status, age),
-    and six months of history: whether they paid on time each month, how big their bill was, and how much they actually paid.
-    The target is whether they defaulted on their payment the next month.</p>
-  <p>I picked this because I've been getting more into fintech, and credit risk is one of the most common places machine learning is
-    actually used in finance. Banks use models like this to decide credit limits and figure out who to reach out to before they fall behind.
-    It's also a good dataset for showing feature engineering, because it has messy category codes, very skewed money columns
-    and a lot of columns that basically say the same thing.</p>
+  <p>The "Default of Credit Card Clients" dataset (UCI, via Kaggle) has 30,000 credit card customers from a bank in Taiwan in 2005. Each row has a credit limit, demographics, and six months of history: whether they paid on time, their bill, and how much they paid. The target is whether they defaulted the next month.</p>
+  <p>I picked it because I'm getting into fintech, and credit risk is one of the most common uses of machine learning in finance. It's also a good dataset for feature engineering: messy category codes, skewed money columns and lots of redundant columns.</p>
 </section>
 
 <!-- 2 ------------------------------------------------------------------ -->
@@ -115,21 +108,14 @@
   <div class="grid2">
     <figure><img src="assets/01_class_balance.png" alt="Bar chart: 23,364 customers paid (78%) and 6,636 defaulted (22%)">
       <figcaption>About 1 in 5 customers defaults.</figcaption></figure>
-    <p>22% of the customers defaulted, so the data is imbalanced but not extremely. The main problem is that accuracy becomes
-      a misleading number here. A model that just says "nobody defaults" would already be 78% accurate while being completely useless.
-      So instead of accuracy I mostly look at ROC-AUC and PR-AUC, which measure how well the model ranks risky customers above safe ones,
-      plus recall (how many of the actual defaulters it catches). I also split the data with stratification so every split has the
-      same 22% default rate, and I tested three different ways of handling the imbalance in step 4.</p>
+    <p>22% of customers defaulted. That's enough to make accuracy misleading: a model that says "nobody defaults" scores 78% and is useless. So I focus on ROC-AUC and PR-AUC (how well the model ranks risky customers above safe ones) and recall (how many defaulters it catches). Every split is stratified, and step 4 compares three ways of handling the imbalance.</p>
   </div>
 
   <h3>b · Cleaning up category codes</h3>
-  <p>The dataset description says <code>EDUCATION</code> goes from 1 to 4 and <code>MARRIAGE</code> from 1 to 3, but the actual data
-    has codes that aren't explained anywhere (0, 5 and 6 for education, 0 for marriage). That's 345 rows for education and 54 for marriage.
-    Since there's no way to know what they mean, I merged them into the existing "other" category instead of guessing or dropping the rows.</p>
+  <p><code>EDUCATION</code> and <code>MARRIAGE</code> have codes that aren't in the dataset description (0, 5 and 6 for education, 0 for marriage), covering 345 and 54 rows. There's no way to know what they mean, so I merged them into "other".</p>
 
   <h3>c · New features</h3>
-  <p>The raw data describes every month separately, but when a lender looks at someone's account they usually think in ratios and patterns.
-    So I added seven features:</p>
+  <p>Lenders think in ratios and patterns, not single months, so I added seven features:</p>
   <table>
     <tr><th>Feature</th><th>What it means</th></tr>
     <tr><td><code>UTILIZATION</code></td><td>Latest bill ÷ credit limit. How much of their credit they're using</td></tr>
@@ -140,41 +126,27 @@
     <tr><td><code>BILL_TREND</code></td><td>Change in bill from April to September, relative to their limit. Is their debt growing?</td></tr>
     <tr><td><code>PAY_AMT_AVG</code></td><td>Average monthly payment</td></tr>
   </table>
-  <p>Customers who defaulted were late in 2.0 of the 6 months on average, compared to 0.5 for customers who paid, so <code>MONTHS_LATE</code>
-    already looked useful before I trained anything.</p>
+  <p>Defaulters were late in 2.0 of the 6 months on average vs. 0.5 for everyone else, so <code>MONTHS_LATE</code> looked useful right away.</p>
 
   <h3>d · Outliers</h3>
   <figure><img src="assets/02_outliers_before_after.png" alt="Box plots of credit limit, payment and bill amounts before and after a signed log transform">
     <figcaption>Left: raw amounts, squashed against zero by a few huge values. Right: after the signed log transform, the bulk of the data is actually visible.</figcaption></figure>
-  <p>The money columns are very right-skewed. Most bills are a few thousand dollars, but some are close to a million, and some bills are
-    even negative because the customer overpaid. Neural networks don't train well on values like that, because the extreme values dominate.
-    I didn't want to just delete these rows, since a really big bill is real information about a customer. Instead I used a
-    <em>signed log</em> transform, which squashes the long tail but keeps negative bills negative. For the ratio features, which can still blow up
-    (like paying off a tiny bill 50 times over), I clipped them at the 1st and 99th percentiles. I calculated those percentiles from the training set only.</p>
+  <p>The money columns are very right-skewed. Some bills are near a million, and some are negative from overpaying. Extreme values like these make neural networks train poorly. Instead of deleting real data, I used a <em>signed log</em> transform, which squashes the tail but keeps negatives negative. The ratio features were clipped at the 1st and 99th percentiles, calculated from the training set only.</p>
 
   <h3>e · Correlated columns &amp; feature selection</h3>
   <div class="grid2">
     <figure><img src="assets/03_correlation_heatmap.png" alt="Correlation heatmap: the six monthly bill columns correlate strongly with each other">
       <figcaption>The dark red block in the top left is the six bill columns. Neighbouring months correlate at 0.94 on average.</figcaption></figure>
-    <p>The six monthly bill amounts are almost the same information repeated. If someone has a big bill in April, they almost always still have one in September.
-      The average correlation between the bill columns is 0.89. So I kept only the most recent one (<code>BILL_AMT1</code>) and dropped the other five,
-      since <code>BILL_AVG</code> and <code>BILL_TREND</code> already summarize them. The monthly payment status columns (<code>PAY_1</code> to <code>PAY_6</code>)
-      are also correlated, but less so, and they turned out to be the most useful columns in the whole dataset, so I kept them.</p>
+    <p>The six monthly bill columns are basically the same information (average correlation 0.89), so I kept only the latest one, <code>BILL_AMT1</code>. <code>BILL_AVG</code> and <code>BILL_TREND</code> summarize the rest. The <code>PAY_1</code> to <code>PAY_6</code> status columns are less correlated and turned out to be the most useful columns, so I kept all of them.</p>
   </div>
   <div class="grid2" style="margin-top:16px">
-    <p>To check which features actually say something about defaulting, I used mutual information. It's like correlation, but it can also pick up
-      non-linear relationships. The engineered features are shown in <span class="key" style="background:var(--lr)"></span>green.
-      Two of my engineered features, <code>MONTHS_LATE</code> and <code>MAX_DELAY</code>, ended up in the top 3, along with last month's payment status.
-      That makes sense, since how someone paid recently is the best clue for how they'll pay next.</p>
+    <p>Mutual information shows which features say the most about defaulting, including non-linear relationships. Two of my engineered features (<span class="key" style="background:var(--lr)"></span>green), <code>MONTHS_LATE</code> and <code>MAX_DELAY</code>, made the top 3 alongside last month's payment status.</p>
     <figure><img src="assets/04_mutual_information.png" alt="Mutual information bar chart; MONTHS_LATE, PAY_1 and MAX_DELAY rank highest">
       <figcaption>Calculated on the training set only.</figcaption></figure>
   </div>
 
   <h3>f · Encoding &amp; scaling</h3>
-  <p>Sex, education and marital status are categories with no order, so I one-hot encoded them. The <code>PAY_1</code> to <code>PAY_6</code>
-    columns I left as numbers, because there is an order: 2 months late is worse than 1 month late. Then I standardized every numeric column
-    (mean 0, standard deviation 1), which matters a lot for neural networks. The encoder and scaler are fit on the training set only and then applied
-    to the validation and test sets, so no information from the test data leaks into training. After all of this the model gets 31 inputs.</p>
+  <p>Sex, education and marital status have no order, so they're one-hot encoded. <code>PAY_1</code> to <code>PAY_6</code> stay as numbers, since 2 months late is worse than 1. All numeric columns are standardized, which matters a lot for neural networks. The encoder and scaler are fit on the training set only to avoid leakage. The final model gets 31 inputs.</p>
 </section>
 
 <!-- 3 ------------------------------------------------------------------ -->
@@ -186,27 +158,20 @@
     <div><b>MLP</b>Dense layers with ReLU, batch norm and dropout, sigmoid output</div>
     <div><b>Train</b>Adam + binary cross-entropy, early stopping on validation PR-AUC</div>
   </div>
-  <p>I used three splits instead of two because I needed somewhere to make decisions (which imbalance method, which hyperparameters, which threshold)
-    without touching the test set. The test set only gets used once at the very end. Logistic regression is the standard model in credit scoring,
-    so it's the baseline the MLP has to beat. For the MLP, each hidden layer has batch normalization to keep training stable and dropout to stop it
-    from memorizing the training data. Training stops automatically once validation PR-AUC hasn't improved for 10 epochs, and the best weights are kept.</p>
+  <p>Three splits let me make every decision (imbalance method, hyperparameters, threshold) without touching the test set, which is only used once at the end. Logistic regression is the standard credit-scoring model, so it's the baseline. In the MLP, batch norm keeps training stable, dropout limits overfitting, and early stopping keeps the best weights.</p>
 </section>
 
 <!-- 4 ------------------------------------------------------------------ -->
 <section id="imbalance">
   <div class="step"><span class="n">4</span><h2>Handling the imbalance</h2></div>
-  <p>I trained the same MLP three ways: on the data as it is, with class weights (each defaulter counts about 3.5× more in the loss),
-    and with SMOTE, which makes fake defaulters by blending real ones together. SMOTE was only applied to the training set.</p>
+  <p>I trained the same MLP three ways: as-is, with class weights (defaulters count about 3.5× more), and with SMOTE (synthetic defaulters, training set only).</p>
   <table>
     <tr><th>Approach (validation set)</th><th class="num">ROC-AUC</th><th class="num">PR-AUC</th><th class="num">Recall @ 0.5</th><th class="num">Precision @ 0.5</th></tr>
     <tr class="win"><td>No adjustment</td><td class="num">0.780</td><td class="num">0.555</td><td class="num">34.7%</td><td class="num">66.7%</td></tr>
     <tr><td>Class weights</td><td class="num">0.778</td><td class="num">0.541</td><td class="num">63.7%</td><td class="num">45.5%</td></tr>
     <tr><td>SMOTE</td><td class="num">0.775</td><td class="num">0.540</td><td class="num">64.8%</td><td class="num">43.4%</td></tr>
   </table>
-  <p>This surprised me. I expected class weights or SMOTE to win, but the plain model had the best ROC-AUC and PR-AUC. What class weights and SMOTE
-    really do is make the model say "default" more often, which almost doubles recall at the 0.5 cutoff. But they don't make it any better at
-    <em>ranking</em> customers from safest to riskiest. Since I pick the cutoff myself later on (step 7), I can get the higher recall that way instead,
-    so I went with the plain model.</p>
+  <p>The plain model won, which surprised me. Class weights and SMOTE make the model predict "default" more often, which nearly doubles recall at 0.5, but they don't improve how it <em>ranks</em> customers. Since I choose the cutoff myself in step 7, I get the higher recall there instead.</p>
 </section>
 
 <!-- 5 ------------------------------------------------------------------ -->
@@ -214,8 +179,7 @@
   <div class="step"><span class="n">5</span><h2>Tuning</h2></div>
   <div class="grid2">
     <div>
-      <p style="margin-top:0">I ran a grid search over 12 combinations: network size (2 or 3 hidden layers, from 32 up to 128 neurons), dropout (20% or 40%),
-        and learning rate. The top three:</p>
+      <p style="margin-top:0">I grid-searched 12 combinations of network size, dropout and learning rate. Top three:</p>
       <table>
         <tr><th>Hidden layers</th><th class="num">Dropout</th><th class="num">Val PR-AUC</th></tr>
         <tr class="win"><td>32 → 16</td><td class="num">40%</td><td class="num">0.555</td></tr>
@@ -223,7 +187,7 @@
         <tr><td>128 → 64 → 32</td><td class="num">40%</td><td class="num">0.549</td></tr>
       </table>
     </div>
-    <p>The smallest network won. The differences are tiny, but it tells me the dataset doesn't have much complicated structure that extra layers could find.</p>
+    <p>The smallest network won by a small margin, so there isn't much complex structure for extra layers to find.</p>
   </div>
   <figure><img src="assets/05_training_curves.png" alt="Training and validation loss and PR-AUC by epoch; the curves stay close together">
     <figcaption>Training curves for the final model. Train (dashed) and validation (solid) stay close, so the model isn't overfitting.</figcaption></figure>
@@ -239,19 +203,14 @@
     <tr><td>XGBoost (for comparison)</td><td class="num">0.781</td><td class="num">0.551</td></tr>
   </table>
   <figure><img src="assets/06_roc_pr_curves.png" alt="ROC and precision-recall curves for logistic regression and the MLP on the test set">
-    <figcaption>The MLP's biggest advantage is on the left side of the precision-recall curve, where it's more precise about the customers it's most confident in.</figcaption></figure>
-  <p>The MLP beats logistic regression on both metrics, and the gap is bigger on PR-AUC (0.552 vs 0.491). That's the metric that focuses on the defaulters,
-    so it's the one I care about most. I also trained XGBoost, because gradient-boosted trees are usually the best models on tabular data like this.
-    It ended up basically tied with the MLP. So the neural network is competitive, but it's not magic. On this kind of data it matches
-    the best traditional model instead of beating it.</p>
+    <figcaption>The MLP's edge is on the left side of the PR curve: it's more precise about the customers it's most confident in.</figcaption></figure>
+  <p>The MLP beats logistic regression on both metrics, with a bigger gap on PR-AUC, the metric that focuses on defaulters. XGBoost, usually the strongest model on tabular data, basically tied it. So the neural network is competitive, but it doesn't beat the best traditional model.</p>
 </section>
 
 <!-- 7 ------------------------------------------------------------------ -->
 <section id="threshold">
   <div class="step"><span class="n">7</span><h2>Picking a threshold</h2></div>
-  <p>The model outputs a probability, and normally you'd say "default" if it's over 0.5. But for a bank, the two kinds of mistakes don't cost the same.
-    If the model misses someone who defaults, the bank loses the money they owed. If it flags someone who would have paid, it costs maybe a phone call
-    or a lower credit limit. I assumed a missed default costs 5 times as much as a false alarm, then tried every threshold on the validation set and picked the cheapest one.</p>
+  <p>Normally a probability over 0.5 means "default". But for a lender, missing a default (lost money) costs far more than a false alarm (a phone call or a lower limit). I assumed a 5:1 cost ratio and picked the threshold with the lowest cost on the validation set.</p>
   <figure><img src="assets/07_threshold_cost.png" alt="Total cost by threshold; lowest at 0.15, much higher at 0.5">
       <figcaption>Validation set. The cheapest cutoff is 0.15, far below the usual 0.5.</figcaption></figure>
   <div class="callout">
@@ -263,9 +222,7 @@
   </div>
   <figure><img src="assets/08_confusion_matrices.png" alt="Two confusion matrices on the test set, at threshold 0.5 and at 0.15">
     <figcaption>Test set confusion matrices. Bottom row: actual defaulters. Moving the threshold shifts most of them from "missed" to "caught".</figcaption></figure>
-  <p>This was my favorite part of the project, because it's where the model turns into an actual decision. The model itself is the same in both matrices,
-    and only the cutoff changed. That still cut the total cost by almost a quarter. The 5:1 ratio is my own assumption, though. A real bank would plug
-    in its actual numbers, and the best threshold would move with them.</p>
+  <p>This was my favorite part. The model is the same in both matrices, and only the cutoff changed, yet total cost dropped by almost a quarter. The 5:1 ratio is my own assumption, and a real lender's numbers would move the best threshold.</p>
 </section>
 
 <!-- 8 ------------------------------------------------------------------ -->
@@ -274,25 +231,16 @@
   <div class="grid2">
     <figure><img src="assets/09_feature_importance.png" alt="Permutation importance: PAY_1 highest, then MONTHS_LATE, UTILIZATION and PAY_AMT_AVG">
       <figcaption>How much test ROC-AUC drops when each feature is shuffled. Engineered features in green.</figcaption></figure>
-    <p>Neural networks are hard to interpret, so I used permutation importance. You shuffle one feature at a time and see how much worse the model gets.
-      Last month's payment status (<code>PAY_1</code>) matters the most by far. After that, three of the next four are features I engineered:
-      <code>MONTHS_LATE</code>, <code>UTILIZATION</code> and <code>PAY_AMT_AVG</code>. That was good to see, because it means the feature engineering
-      actually helped the model and wasn't just for show. Demographics like sex, education and age barely matter, which is also reassuring (see below).</p>
+    <p>Permutation importance shuffles one feature at a time and measures how much worse the model gets. Last month's payment status (<code>PAY_1</code>) matters most by far, and three of the next four are my engineered features: <code>MONTHS_LATE</code>, <code>UTILIZATION</code> and <code>PAY_AMT_AVG</code>. Demographics barely matter.</p>
   </div>
 </section>
 
 <!-- 9 ------------------------------------------------------------------ -->
 <section id="summary">
   <div class="step"><span class="n">9</span><h2>What I learned</h2></div>
-  <p>The biggest thing I learned is that the model score isn't the whole story. The MLP only beat logistic regression by about 0.02 in ROC-AUC,
-    but choosing the threshold based on real costs made a much bigger difference: it caught more than twice as many defaulters. In a real fintech setting,
-    I think that kind of decision matters as much as which model you pick.</p>
-  <p>I also learned that more complicated isn't always better. The smallest network won the tuning, the plain model beat SMOTE and class weights,
-    and XGBoost tied the MLP. On tabular data like this, a neural network is a good option, but not automatically the best one.</p>
-  <p>Some limitations: the data is from one bank in Taiwan in 2005, so I wouldn't expect these exact patterns to hold for a US lender today, and six months
-    of history is pretty short. The model also uses sex, age and marital status as inputs. Many countries restrict using those in lending decisions,
-    and even though they ended up barely mattering, I'd want to check that the model makes mistakes at similar rates across groups before anyone
-    used something like this. If I kept going, I'd do that fairness check and retrain without the demographic columns to see how much (if anything) is lost.</p>
+  <p>The model score isn't the whole story. The MLP only beat logistic regression by 0.02 ROC-AUC, but choosing the threshold based on cost caught more than twice as many defaulters.</p>
+  <p>More complicated isn't always better: the smallest network won, the plain model beat SMOTE and class weights, and XGBoost tied the MLP.</p>
+  <p>Limitations: the data is from one bank in Taiwan in 2005, with only six months of history. The model also uses sex, age and marital status, which many countries restrict in lending. Next, I'd check error rates across demographic groups and retrain without those columns.</p>
 </section>
 </main>
 
